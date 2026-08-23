@@ -1,3 +1,13 @@
+let allText = "";
+fetch("./knowledge.json")
+.then(res => res.json())
+.then(kb => {
+    allText = kb.map(x => x.text).join("\n");
+    console.log("✅知识库加载完成，条目：", kb.length);
+})
+.catch(err => {
+    console.error("❌读取knowledge.json失败", err);
+});
 const knowledgeBase = [
   {
     "text": "牙釉质是覆盖在牙冠表面的一层高度矿化组织，由成釉细胞分泌形成。其基本结构单位釉柱起自釉牙本质界，呈放射状贯穿釉质全层。釉柱排列方向在窝沟处集中，在牙尖处呈绞绕状，增强了釉质的抗剪切能力。釉质内还存在釉板、釉丛、釉梭等有机结构，其中釉板为薄弱区，可能成为龋病侵入的途径。釉质中无机物以羟基磷灰石晶体为主，晶体间存在微孔隙。釉质无细胞、无血管，损伤后不能再生，只能通过再矿化修复早期脱矿。临床上氟化物的应用可促进再矿化并抑制脱矿。"
