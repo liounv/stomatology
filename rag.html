@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>前端RAG知识库问答</title>
+    <style>
+        * {box-sizing: border-box;margin:0;padding:0;}
+        body {font-family: system-ui, sans-serif;max-width:900px;margin:20px auto;padding:0 16px;background:#f4f6f8;}
+        .container {background:#fff;padding:24px;border-radius:12px;box-shadow:0 1px 6px #00000014;}
+        .item {margin-bottom:16px;}
+        label {display:block;margin-bottom:6px;font-weight:500;}
+        input, textarea {width:100%;padding:10px;border:1px solid #ccc;border-radius:6px;font-size:14px;}
+        button {padding:10px 18px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-right:8px;margin-top:4px;}
+        button:disabled {background:#94a3b8;cursor:not-allowed;}
+        #chatBox {border:1px solid #ddd;padding:12px;border-radius:8px;min-height:260px;margin:10px 0;overflow-y:auto;}
+        .msg-user {background:#dbeafe;padding:8px 10px;border-radius:6px;margin:6px 0;}
+        .msg-ai {background:#f1f5f9;padding:8px 10px;border-radius:6px;margin:6px 0;}
+        .status {color:#666;font-size:13px;margin:8px 0;}
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>浏览器端RAG知识库问答</h2>
+
+    <div class="item">
+        <label>DeepSeek API Key:</label>
+        <input type="password" id="apiKey" placeholder="在此填入你的key，仅存浏览器本地"/>
+    </div>
+
+    <div class="item">
+        <button id="loadKbBtn">加载knowledge.json知识库</button>
+        <div class="status" id="kbStatus">未加载知识库</div>
+    </div>
+
+    <div class="item">
+        <label>你的问题：</label>
+        <input id="questionInput" placeholder="请输入问题"/>
+        <button id="askBtn" disabled>提问</button>
+    </div>
+
+    <div id="chatBox"></div>
+</div>
+
+<script type="module">
+import { pipeline } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+
+let embedder = null;
+let docChunks = [];
+let docEmbeddings = [];
+const KB_PATH = "./knowledge.json";
+
+const kbStatusEl = document.getElementById("kbStatus");
+const loadKbBtn = document.getElementById("loadKbBtn");
+const askBtn = document.getElementById("askBtn");
+const questionInput = document.getElementById("questionInput");
+const apiKeyEl = document.getElementById("apiKey");
+const chatBox = document.getElementById("chatBox");
+
+// 简单文本切分
+function splitText(text, chunkSize=400){
+    const chunks = [];
+    for(let i=0;i<text.length;i+=chunkSize){
+        chunks.push(text.slice(i,i+chunkSize));
+    }
+    return chunks;
+}
+
+// 余弦相似度
+function cosineSimilarity(a,b){
+    let dot=0,normA=0,normB=0;
+    for(let i=0;i<a.length;i++){
+        dot += a[i]*b[i];
+        normA += a[i]*a[i];
+        normB += b[i]*b[i];
+    }
+    return dot/(Math.sqrt(normA)*Math.sqrt(normB));
+}
+
+// 加载向量模型
+async function getEmbedder(){
+    if(!embedder){
+        kbStatusEl.textContent = "正在下载向量模型，首次加载较慢…";
+        embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+        kbStatusEl.textContent = "向量模型就绪";
+    }
+    return embedder;
+}
+
+// 加载知识库json
+loadKbBtn.onclick = async ()=>{
+    try{
+        kbStatusEl.textContent = "正在读取knowledge.json…";
+        const res = await fetch(KB_PATH);
+        if(!res.ok) throw new Error("找不到knowledge.json，请确认文件和rag.html放在同一目录");
+        const kb = await res.json();
+
+        // 把知识库全部内容取出做chunk
+        const allText = kb.map(x=>x.content).join("\n");
+        docChunks = splitText(allText,400);
+
+        // 生成文档向量
+        const emb = await getEmbedder();
+        kbStatusEl.textContent = "正在对知识库生成向量…";
+        docEmbeddings = [];
+        for(const ck of docChunks){
+            const out = await emb(ck,{pooling:"mean",normalize:true});
+            docEmbeddings.push(Array.from(out.data));
+        }
+        kbStatusEl.textContent = `知识库加载完成，共${docChunks.length}个文本块`;
+        askBtn.disabled = false;
+    }catch(err){
+        kbStatusEl.textContent = "错误："+err.message;
+        console.error(err);
+    }
+};
+
+// 提问
+askBtn.onclick = async ()=>{
+    const q = questionInput.value.trim();
+    const apiKey = apiKeyEl.value.trim();
+    if(!q||!apiKey||docChunks.length===0)return;
+
+    chatBox.innerHTML += `<div class="msg-user"><b>你：</b>${q}</div>`;
+    askBtn.disabled=true;
+    questionInput.value="";
+
+    //问题向量化
+    const emb = await getEmbedder();
+    const qOut = await emb(q,{pooling:"mean",normalize:true});
+    const qVec = Array.from(qOut.data);
+
+    //检索top3
+    const scored = docEmbeddings.map((v,i)=>({i,sim:cosineSimilarity(qVec,v)}));
+    scored.sort((a,b)=>b.sim-a.sim);
+    const top3 = scored.slice(0,3).map(x=>docChunks[x.i]).join("\n---\n");
+
+    const prompt = `基于下面参考资料回答用户问题，不知道就如实说不知道，禁止编造。
+【参考资料】
+${top3}
+【用户问题】
+${q}`;
+
+    try{
+        const resp = await fetch("https://api.deepseek.com/v1/chat/completions",{
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json",
+                "Authorization":"Bearer "+apiKey
+            },
+            body:JSON.stringify({
+                model:"deepseek-chat",
+                messages:[{role:"user",content:prompt}],
+                temperature:0.3
+            })
+        });
+        const json = await resp.json();
+        const ans = json.choices?.[0]?.message?.content || "无返回";
+        chatBox.innerHTML += `<div class="msg-ai"><b>AI：</b>${ans}</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }catch(e){
+        chatBox.innerHTML += `<div class="msg-ai"><b>AI：</b>调用出错 ${e.message}</div>`;
+    }
+    askBtn.disabled=false;
+};
+</script>
+</body>
+</html>
