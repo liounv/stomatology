@@ -28,6 +28,20 @@
         }
         .header h1 { font-size: 28px; margin-bottom: 10px; }
         .header p { opacity: 0.9; font-size: 14px; }
+        .header-buttons{
+            margin-top:12px;
+        }
+        .btn{
+            padding:8px 16px;
+            background:#ffffff33;
+            color:#fff;
+            border:1px solid #ffffff77;
+            border-radius:6px;
+            cursor:pointer;
+        }
+        .btn:hover{
+            background:#ffffff55;
+        }
         .settings {
             background: #f8f9fa;
             padding: 15px 20px;
@@ -126,6 +140,89 @@
             text-align: center;
         }
         .sources { margin-top: 8px; font-size: 12px; color: #888; }
+
+        /* ==========知识库弹窗样式========== */
+        .modal-overlay{
+            position:fixed;
+            top:0;left:0;right:0;bottom:0;
+            background:rgba(0,0,0,0.55);
+            display:none;
+            z-index:999;
+            padding:20px;
+        }
+        .modal-box{
+            background:#fff;
+            max-width:800px;
+            margin:0 auto;
+            border-radius:14px;
+            height:85vh;
+            display:flex;
+            flex-direction:column;
+            overflow:hidden;
+        }
+        .modal-header{
+            padding:16px 20px;
+            background:#667eea;
+            color:white;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+        }
+        .modal-close{
+            background:none;border:none;color:white;font-size:22px;cursor:pointer;
+        }
+        .modal-body{
+            flex:1;
+            overflow-y:auto;
+            padding:20px;
+        }
+        .kb-item{
+            border:1px solid #e5e7eb;
+            border-radius:8px;
+            padding:12px;
+            margin-bottom:12px;
+            position:relative;
+        }
+        .kb-item-text{
+            font-size:14px;
+            line-height:1.5;
+            color:#333;
+        }
+        .kb-del-btn{
+            position:absolute;
+            top:8px;right:8px;
+            background:#ef4444;
+            color:white;
+            border:none;
+            border-radius:4px;
+            padding:3px 8px;
+            cursor:pointer;
+            font-size:12px;
+        }
+        .add-kb-area{
+            margin-top:20px;
+            padding-top:16px;
+            border-top:1px solid #ddd;
+        }
+        #newKbText{
+            width:100%;
+            min-height:120px;
+            padding:10px;
+            border:1px solid #ccc;
+            border-radius:8px;
+            font-size:14px;
+            resize:vertical;
+        }
+        .add-kb-btn{
+            margin-top:10px;
+            padding:8px 18px;
+            background:#667eea;
+            color:white;
+            border:none;
+            border-radius:6px;
+            cursor:pointer;
+        }
+
         @media (max-width: 600px) {
             .message-content { max-width: 85%; }
             .settings { flex-direction: column; align-items: stretch; }
@@ -137,8 +234,10 @@
         <div class="header">
             <h1>🦷 口腔医学智能问答</h1>
             <p>基于大模型API + 知识库检索增强</p>
+            <div class="header-buttons">
+                <button class="btn" id="openKbModal">📖 知识库管理</button>
+            </div>
         </div>
-
         <!-- API 设置区域 -->
         <div class="settings">
             <label>API地址:</label>
@@ -149,30 +248,49 @@
             <input type="text" id="modelName" placeholder="deepseek-chat" style="width:120px;" />
             <button onclick="saveSettings()" style="padding:8px 16px; background:#667eea; color:white; border:none; border-radius:6px; cursor:pointer;">保存</button>
         </div>
-
         <div class="chat-container" id="chatContainer">
             <div class="message assistant">
                 <div class="message-content">
                     您好！我是口腔医学知识助手。您可以问我关于牙体组织结构、颌骨、三叉神经、面部肌肉、颞下颌关节等方面的问题。
-                    <br>💡 配置API Key后，我将调用大模型生成更精准的回答。
+                    <br>💡 配置API Key后，我将调用大模型生成更精准的回答。点击【知识库管理】查看、新增、删除RAG知识点。
                 </div>
             </div>
         </div>
-
         <div class="input-container">
             <input type="text" id="questionInput" placeholder="请输入您的问题..." />
             <button id="sendButton" onclick="sendQuestion()">发送</button>
         </div>
-
         <div class="info-bar">
             <div>🔍 检索模式：<span id="modeInfo">本地检索</span></div>
             <div class="sources" id="sourcesInfo"></div>
         </div>
     </div>
 
+    <!-- =========知识库弹窗========= -->
+    <div class="modal-overlay" id="kbModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>RAG知识库管理</h3>
+                <button class="modal-close" id="closeKbModal">×</button>
+            </div>
+            <div class="modal-body">
+                <div id="kbListWrap">
+                    <!-- JS动态渲染知识点列表 -->
+                </div>
+                <div class="add-kb-area">
+                    <h4>新增知识点</h4>
+                    <textarea id="newKbText" placeholder="在这里输入新的知识库片段..."></textarea>
+                    <br>
+                    <button class="add-kb-btn" id="addKbBtn">添加到知识库</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
     <script>
-        // ==================== 知识库（简化版，可自行替换为完整100+条） ====================
-        const knowledgeBase = [
+        // ==================== 默认内置知识库 ====================
+        const defaultKnowledgeBase = [
             { text: "牙体组织结构由牙釉质、牙本质、牙骨质和牙髓构成。牙釉质覆盖在牙冠表面，是人体最坚硬的组织，无机物含量高达96%-97%，主要由羟基磷灰石晶体构成。其基本结构单位为釉柱，釉柱从釉牙本质界向牙表面呈放射状排列。牙本质构成牙齿主体，硬度低于釉质但高于骨质，无机物约占70%。牙本质内有牙本质小管，小管内含成牙本质细胞突起和神经末梢，因此当釉质磨损或龋坏暴露牙本质时，外界刺激会引起酸痛。牙本质具有修复性，受到刺激时可形成修复性牙本质。牙骨质覆盖在牙根表面，结构类似骨组织，通过牙周膜纤维将牙齿固定于牙槽窝内。" },
             { text: "牙髓是位于牙髓腔内的疏松结缔组织，包含血管、神经、淋巴管及成纤维细胞、成牙本质细胞等多种细胞。牙髓通过根尖孔与牙周组织相通，主要功能包括形成牙本质、营养牙体组织、感觉刺激和防御修复。牙髓内神经主要为三叉神经分支，对疼痛极为敏感，任何刺激传入均表现为疼痛。由于牙髓位于坚硬的牙本质壁内，炎症时渗出物不易引流，压力急剧升高，可压迫神经产生剧烈疼痛。牙髓炎症若未及时处理，可经根尖孔扩散至根尖周组织，引起根尖周炎。年轻恒牙牙髓腔宽大、血运丰富，修复能力较强。" },
             { text: "上颌骨是面中部最大的骨骼，左右各一，参与构成眼眶底、鼻腔侧壁和口腔顶部。上颌骨体部内含上颌窦，为上颌骨内最大的含气空腔，窦底与上颌后牙根尖关系密切，尤其是第一磨牙和第二前磨牙根尖常突入窦底。拔除上颌后牙或行根尖手术时需注意避免穿通上颌窦。上颌骨的血供主要来自上颌动脉的分支，血运丰富，因此骨折后愈合快，抗感染能力强。上颌骨与邻骨通过骨缝连接，形成面中部复合体。上颌骨骨折常表现为面中部塌陷、咬合关系紊乱和眶周淤血等。上颌骨内神经分布来自三叉神经上颌支。" },
@@ -185,13 +303,94 @@
             { text: "颞下颌关节紊乱病是口腔颌面部常见疾病，主要表现为关节区疼痛、弹响和下颌运动异常。其病因复杂，包括咬合因素、精神心理因素、创伤和不良习惯如紧咬牙、夜磨牙等。关节盘前移位是常见的结构异常，可导致开口初期弹响，患者常伴张口受限。翼外肌痉挛可引起关节区疼痛和开口受限。治疗以保守治疗为主，包括物理治疗、咬合板、药物治疗及关节腔灌洗等。口腔临床操作中，长时间大张口可能加重关节负担，治疗前需评估患者关节状况。影像学检查如锥形束CT和磁共振对评估关节结构有重要价值。" }
         ];
 
-        // ==================== 全局配置 ====================
+        // 全局知识库，优先读取本地存储
+        let knowledgeBase = [];
+
+        // 加载知识库：localStorage没有就使用默认
+        function loadKnowledgeBase(){
+            const saved = localStorage.getItem("ragKnowledgeBase");
+            if(saved){
+                knowledgeBase = JSON.parse(saved);
+            }else{
+                knowledgeBase = JSON.parse(JSON.stringify(defaultKnowledgeBase));
+                saveKnowledgeBase();
+            }
+        }
+        // 保存知识库到本地存储
+        function saveKnowledgeBase(){
+            localStorage.setItem("ragKnowledgeBase",JSON.stringify(knowledgeBase));
+        }
+
+        // =========弹窗逻辑========
+        const kbModal = document.getElementById("kbModal");
+        const openKbModalBtn = document.getElementById("openKbModal");
+        const closeKbModalBtn = document.getElementById("closeKbModal");
+        const kbListWrap = document.getElementById("kbListWrap");
+        const newKbText = document.getElementById("newKbText");
+        const addKbBtn = document.getElementById("addKbBtn");
+
+        //渲染知识库列表
+        function renderKbList(){
+            kbListWrap.innerHTML = "";
+            knowledgeBase.forEach((item,index)=>{
+                const div = document.createElement("div");
+                div.className = "kb-item";
+                div.innerHTML = `
+                    <button class="kb-del-btn" data-idx="${index}">删除</button>
+                    <div class="kb-item-text">${escapeHtml(item.text)}</div>
+                `;
+                kbListWrap.appendChild(div);
+            })
+            //绑定删除事件
+            document.querySelectorAll(".kb-del-btn").forEach(btn=>{
+                btn.onclick = function(){
+                    const idx = Number(this.dataset.idx);
+                    if(confirm("确定删除这条知识点？")){
+                        knowledgeBase.splice(idx,1);
+                        saveKnowledgeBase();
+                        renderKbList();
+                    }
+                }
+            })
+        }
+        function escapeHtml(str){
+            return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+        }
+
+        openKbModalBtn.onclick = function(){
+            renderKbList();
+            kbModal.style.display = "block";
+        }
+        closeKbModalBtn.onclick = function(){
+            kbModal.style.display = "none";
+        }
+        //点击遮罩关闭弹窗
+        kbModal.onclick = function(e){
+            if(e.target === kbModal){
+                kbModal.style.display = "none";
+            }
+        }
+        //新增知识点
+        addKbBtn.onclick = function(){
+            const text = newKbText.value.trim();
+            if(!text){
+                alert("请输入知识点内容！");
+                return;
+            }
+            knowledgeBase.push({text:text});
+            saveKnowledgeBase();
+            newKbText.value = "";
+            renderKbList();
+            alert("知识点添加成功！");
+        }
+
+
+        // ==================== 全局API配置 ====================
         let apiConfig = {
             url: '',
             key: '',
             model: ''
         };
-
         // 从 localStorage 读取配置
         function loadSettings() {
             const saved = localStorage.getItem('apiConfig');
@@ -203,7 +402,6 @@
                 updateModeInfo();
             }
         }
-
         // 保存配置
         function saveSettings() {
             apiConfig.url = document.getElementById('apiUrl').value.trim();
@@ -213,7 +411,6 @@
             updateModeInfo();
             alert('设置已保存！');
         }
-
         // 更新模式提示
         function updateModeInfo() {
             const modeInfo = document.getElementById('modeInfo');
@@ -223,7 +420,6 @@
                 modeInfo.textContent = '本地检索';
             }
         }
-
         // ==================== 检索函数（简单关键词匹配） ====================
         function searchKnowledge(query) {
             const results = [];
@@ -245,16 +441,13 @@
             results.sort((a, b) => b.score - a.score);
             return results.slice(0, 3);
         }
-
         // ==================== 调用大模型 API ====================
         async function callLLM(question, context) {
             const systemPrompt = `你是一名口腔医学教育助手。请根据以下知识库内容回答用户问题。如果知识库没有相关信息，请如实告知，并给出通用建议。回答要准确、简洁、条理清晰。\n\n知识库内容：\n${context}`;
-
             const messages = [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: question }
             ];
-
             try {
                 const response = await fetch(apiConfig.url, {
                     method: 'POST',
@@ -269,11 +462,9 @@
                         max_tokens: 800
                     })
                 });
-
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}: ${await response.text()}`);
                 }
-
                 const data = await response.json();
                 return data.choices[0].message.content.trim();
             } catch (error) {
@@ -281,25 +472,21 @@
                 return '⚠️ API调用出错：' + error.message + '\n\n已切换至本地检索模式，为您提供最相关的知识片段。';
             }
         }
-
         // ==================== 生成回答（本地检索或API） ====================
         async function generateAnswer(question) {
             const searchResults = searchKnowledge(question);
             if (searchResults.length === 0) {
                 return "抱歉，未在知识库中找到相关内容。您可以尝试询问关于牙体组织结构、颌骨、三叉神经、面部肌肉或颞下颌关节的问题。";
             }
-
             const context = searchResults.map(r => r.item.text).join('\n\n');
             
             // 如果配置了API，尝试调用
             if (apiConfig.url && apiConfig.key && apiConfig.model) {
                 return await callLLM(question, context);
             }
-
             // 本地检索模式：直接返回最相关片段
             return searchResults[0].item.text;
         }
-
         // ==================== UI 交互 ====================
         function addMessage(type, content, isLoading = false) {
             const chatContainer = document.getElementById('chatContainer');
@@ -316,7 +503,6 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
             return messageDiv;
         }
-
         function updateMessage(messageElement, content) {
             messageElement.classList.remove('loading');
             const contentDiv = messageElement.querySelector('.message-content');
@@ -324,7 +510,6 @@
             const chatContainer = document.getElementById('chatContainer');
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }
-
         async function sendQuestion() {
             const input = document.getElementById('questionInput');
             const question = input.value.trim();
@@ -346,13 +531,12 @@
                 document.getElementById('sourcesInfo').textContent = '⚠️ 检索失败';
             }
         }
-
         // 回车发送
         document.getElementById('questionInput').addEventListener('keypress', function(e) {
             if (e.key === 'Enter') sendQuestion();
         });
-
         // 初始化
+        loadKnowledgeBase();
         loadSettings();
     </script>
 </body>
