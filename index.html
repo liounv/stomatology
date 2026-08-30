@@ -107,6 +107,8 @@
             padding: 20px;
             background: white;
             border-top: 1px solid #e0e0e0;
+            gap:10px;
+            align-items:center;
         }
         #questionInput {
             flex: 1;
@@ -118,8 +120,32 @@
             transition: border-color 0.3s;
         }
         #questionInput:focus { border-color: #667eea; }
+
+        #voiceBtn{
+            width:42px;
+            height:42px;
+            border-radius:50%;
+            border:none;
+            cursor:pointer;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            background:#e9eafb;
+            transition:0.2s;
+        }
+        #voiceBtn svg{
+            width:20px;
+            height:20px;
+            fill:#667eea;
+        }
+        #voiceBtn.recording{
+            background:#f87171;
+        }
+        #voiceBtn.recording svg{
+            fill:#ffffff;
+        }
+
         #sendButton {
-            margin-left: 10px;
             padding: 12px 24px;
             background: #667eea;
             color: white;
@@ -252,12 +278,19 @@
             <div class="message assistant">
                 <div class="message-content">
                     您好！我是口腔医学知识助手。您可以问我关于牙体组织结构、颌骨、三叉神经、面部肌肉、颞下颌关节等方面的问题。
-                    <br>💡 配置API Key后，我将调用大模型生成更精准的回答。点击【知识库管理】查看、新增、删除RAG知识点。
+                    <br>💡 配置API Key后，我将调用大模型生成更精准的回答。点击【知识库管理】查看、新增、删除RAG知识点，点击录音图标按钮语音输入。
                 </div>
             </div>
         </div>
         <div class="input-container">
             <input type="text" id="questionInput" placeholder="请输入您的问题..." />
+            <button id="voiceBtn">
+                <!-- 简约录音SVG图标，聊天软件同款 -->
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3z"></path>
+                    <path d="M19 10a7 7 0 01-14 0H3a9 9 0 008 8.94V22h2v-3.06A9 9 0 0021 10h-2z"></path>
+                </svg>
+            </button>
             <button id="sendButton" onclick="sendQuestion()">发送</button>
         </div>
         <div class="info-bar">
@@ -382,6 +415,55 @@
             newKbText.value = "";
             renderKbList();
             alert("知识点添加成功！");
+        }
+
+        // =================语音转文字 Web Speech================
+        const voiceBtn = document.getElementById('voiceBtn');
+        const questionInput = document.getElementById('questionInput');
+        let recognition = null;
+        let isRecording = false;
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.lang = 'zh-CN';
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onresult = (event) => {
+                let transcript = event.results[0][0].transcript;
+                // 过滤识别产生的星号*等异常符号
+                transcript = transcript.replace(/[*]/g,"").trim();
+                questionInput.value = transcript;
+            };
+
+            recognition.onend = () => {
+                isRecording = false;
+                voiceBtn.classList.remove('recording');
+            };
+
+            recognition.onerror = (err) => {
+                console.error("语音识别错误",err);
+                isRecording = false;
+                voiceBtn.classList.remove('recording');
+                alert("语音识别出错："+err.error+"\n请确认使用Live Server或者HTTPS打开页面");
+            }
+        }
+
+        voiceBtn.onclick = ()=>{
+            if(!recognition){
+                alert("你的浏览器不支持网页语音识别，请使用Chrome/Edge浏览器");
+                return;
+            }
+            if(isRecording){
+                recognition.stop();
+                isRecording = false;
+                voiceBtn.classList.remove('recording');
+            }else{
+                recognition.start();
+                isRecording = true;
+                voiceBtn.classList.add('recording');
+            }
         }
 
 
